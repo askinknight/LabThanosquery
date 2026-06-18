@@ -1,0 +1,25 @@
+apiVersion: 1
+
+datasources:
+  - name: Thanos
+    uid: thanos
+    type: prometheus
+    access: proxy
+    url: http://thanos-query:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      customQueryParameters: partial_response=true
+      httpMethod: POST
+      timeInterval: 15s
+
+  - name: Thanos Raw Replicas
+    uid: thanos_raw
+    type: prometheus
+    access: proxy
+    url: http://thanos-query:9090
+    editable: true
+    jsonData:
+      customQueryParameters: dedup=false&partial_response=true
+      httpMethod: POST
+      timeInterval: 15s

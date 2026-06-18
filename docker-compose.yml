@@ -1,0 +1,115 @@
+services:
+  prometheus-1:
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus-1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.min-block-duration=2h
+      - --storage.tsdb.max-block-duration=2h
+      - --web.enable-lifecycle
+      - --web.enable-admin-api
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./prometheus/prometheus-1.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-1-data:/prometheus
+    restart: unless-stopped
+
+  prometheus-2:
+    image: prom/prometheus:v2.55.1
+    container_name: prometheus-2
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.min-block-duration=2h
+      - --storage.tsdb.max-block-duration=2h
+      - --web.enable-lifecycle
+      - --web.enable-admin-api
+    ports:
+      - "9092:9090"
+    volumes:
+      - ./prometheus/prometheus-2.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-2-data:/prometheus
+    restart: unless-stopped
+
+  thanos-sidecar-1:
+    image: quay.io/thanos/thanos:v0.36.1
+    container_name: thanos-sidecar-1
+    command:
+      - sidecar
+      - --tsdb.path=/prometheus
+      - --prometheus.url=http://prometheus-1:9090
+      - --grpc-address=0.0.0.0:10901
+      - --http-address=0.0.0.0:10902
+    depends_on:
+      - prometheus-1
+    ports:
+      - "10911:10901"
+      - "10912:10902"
+    volumes:
+      - prometheus-1-data:/prometheus:ro
+    restart: unless-stopped
+
+  thanos-sidecar-2:
+    image: quay.io/thanos/thanos:v0.36.1
+    container_name: thanos-sidecar-2
+    command:
+      - sidecar
+      - --tsdb.path=/prometheus
+      - --prometheus.url=http://prometheus-2:9090
+      - --grpc-address=0.0.0.0:10901
+      - --http-address=0.0.0.0:10902
+    depends_on:
+      - prometheus-2
+    ports:
+      - "10921:10901"
+      - "10922:10902"
+    volumes:
+      - prometheus-2-data:/prometheus:ro
+    restart: unless-stopped
+
+  thanos-query:
+    image: quay.io/thanos/thanos:v0.36.1
+    container_name: thanos-query
+    command:
+      - query
+      - --http-address=0.0.0.0:9090
+      - --grpc-address=0.0.0.0:10901
+      - --endpoint=thanos-sidecar-1:10901
+      - --endpoint=thanos-sidecar-2:10901
+      - --query.replica-label=replica
+      - --query.partial-response
+      - --store.response-timeout=2s
+      - --store.unhealthy-timeout=30s
+    depends_on:
+      - thanos-sidecar-1
+      - thanos-sidecar-2
+    ports:
+      - "10900:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    depends_on:
+      - thanos-query
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    restart: unless-stopped
+
+volumes:
+  prometheus-1-data:
+  prometheus-2-data:
+  grafana-data:
